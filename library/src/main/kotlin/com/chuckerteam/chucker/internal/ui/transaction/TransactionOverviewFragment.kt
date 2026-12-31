@@ -54,7 +54,10 @@ internal class TransactionOverviewFragment : Fragment() {
 
         viewModel.transaction.combineLatest(viewModel.encodeUrl).observe(
             viewLifecycleOwner,
-            Observer { (transaction, encodeUrl) -> populateUI(transaction, encodeUrl) },
+            Observer { state ->
+                val (transaction, encodeUrl) = state ?: return@Observer
+                populateUI(transaction, encodeUrl)
+            },
         )
     }
 

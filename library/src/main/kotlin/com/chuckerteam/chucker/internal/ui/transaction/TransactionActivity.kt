@@ -50,9 +50,13 @@ internal class TransactionActivity : BaseChuckerActivity() {
 
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
+        // 抓包记录过期或被清空后，关闭当前详情页，避免继续展示已经失效的请求和响应。
+        viewModel.transaction.observe(this) { transaction ->
+            if (transaction == null) finish()
+        }
         viewModel.transactionTitle.observe(
             this,
-            Observer { transactionBinding.toolbarTitle.text = it },
+            Observer<String?> { transactionBinding.toolbarTitle.text = it },
         )
     }
 
