@@ -129,9 +129,11 @@ internal class TransactionPayloadFragment :
 
         viewModel.transaction.combineLatest(viewModel.formatRequestBody).observe(
             viewLifecycleOwner,
-            Observer { (transaction, formatRequestBody) ->
+            Observer { state ->
+                // 记录被清理时，详情页关闭前仍可能收到一次空通知。
+                val (transaction, formatRequestBody) = state ?: return@Observer
                 if (transaction == null) return@Observer
-                lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch {
                     payloadBinding.loadingProgress.visibility = View.VISIBLE
 
                     val result = processPayload(payloadType, transaction, formatRequestBody)
@@ -401,6 +403,8 @@ internal class TransactionPayloadFragment :
         transaction: HttpTransaction,
         formatRequestBody: Boolean,
     ): MutableList<TransactionPayloadItem> {
+        // 记录失效可能在正文解析期间关闭页面，后台线程不再向已分离的 Fragment 获取上下文。
+        val payloadContext = requireContext()
         return withContext(Dispatchers.Default) {
             val result = mutableListOf<TransactionPayloadItem>()
 
@@ -413,14 +417,14 @@ internal class TransactionPayloadFragment :
                 isBodyEncoded = transaction.isRequestBodyEncoded
                 bodyString =
                     if (formatRequestBody) {
-                        transaction.getSpannedRequestBody(context)
+                        transaction.getSpannedRequestBody(payloadContext)
                     } else {
                         transaction.requestBody ?: ""
                     }
             } else {
                 headersString = transaction.getResponseHeadersString(true)
                 isBodyEncoded = transaction.isResponseBodyEncoded
-                bodyString = transaction.getSpannedResponseBody(context)
+                bodyString = transaction.getSpannedResponseBody(payloadContext)
             }
             if (headersString.isNotBlank()) {
                 result.add(
@@ -444,18 +448,18 @@ internal class TransactionPayloadFragment :
 
             when {
                 isBodyEncoded -> {
-                    val text = requireContext().getString(R.string.chucker_body_omitted)
+                    val text = payloadContext.getString(R.string.chucker_body_omitted)
                     result.add(TransactionPayloadItem.BodyLineItem(SpannableStringBuilder.valueOf(text)))
                 }
 
                 bodyString.isBlank() -> {
-                    val text = requireContext().getString(R.string.chucker_body_empty)
+                    val text = payloadContext.getString(R.string.chucker_body_empty)
                     result.add(TransactionPayloadItem.BodyLineItem(SpannableStringBuilder.valueOf(text)))
                 }
 
                 else -> {
                     // adding copy item
-                    result.add(TransactionPayloadItem.CopyItem(getString(R.string.chucker_copy_response)))
+                    result.add(TransactionPayloadItem.CopyItem(payloadContext.getString(R.string.chucker_copy_response)))
 
                     bodyString.lines().forEach {
                         result.add(
